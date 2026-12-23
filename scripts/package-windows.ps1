@@ -46,7 +46,7 @@ Deskora - Windows VNC viewer
 Porta iniziale: 5900, modificabile in Opzioni.
 Ctrl+Alt+Maiusc+F: schermo intero.
 VNC classico non cifra il traffico: usa una rete fidata o una VPN.
-Le preferenze vengono salvate in %APPDATA%\Deskora, senza la password.
+Le preferenze vengono salvate in %APPDATA%\Deskora; le password solo se scegli di ricordarle, cifrate da Windows.
 Per la modalita' portabile crea un file preferences.json vuoto accanto a Deskora.exe.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'LEGGIMI.txt') -Encoding utf8
         # Cargo packages may preserve Unix-epoch dates, outside ZIP's date range.

@@ -2,10 +2,12 @@
 mod desktop;
 mod home;
 mod input;
+mod platform;
 mod rfb;
 mod session_options;
 #[cfg(test)]
 mod tests;
+mod widgets;
 use desktop::DisplayMode;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
 use rfb::{DEFAULT_PORT, LISTEN_PORT, Quality, Session};
@@ -13,12 +15,14 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
+use widgets::*;
 
 const INK: Color32 = Color32::from_rgb(13, 30, 65);
 const MUTED: Color32 = Color32::from_rgb(82, 99, 128);
 const ACCENT: Color32 = Color32::from_rgb(0, 74, 204);
 const LINE: Color32 = Color32::from_rgb(216, 225, 241);
 const BG: Color32 = Color32::from_rgb(246, 248, 252);
+const OK: Color32 = Color32::from_rgb(15, 122, 82);
 const SOFT: Color32 = Color32::from_rgb(233, 240, 253);
 
 fn brand_image(bytes: &[u8]) -> egui::ColorImage {
@@ -34,6 +38,9 @@ fn brand_image(bytes: &[u8]) -> egui::ColorImage {
 struct Recent {
     host: String,
     port: u16,
+    /// Password encrypted by Windows for this user; never the plain text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secret: Option<String>,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -61,9 +68,9 @@ impl Default for Preferences {
         }
     }
 }
-/// Size of the start window: just enough for the form, the password drawer and five recents.
-/// The height is then fitted to the content on the first frame.
-const HOME_SIZE: [f32; 2] = [480., 440.];
+/// The start window keeps this size: panels open inside it, because resizing a native window
+/// on every animation frame makes the whole interface stutter.
+const HOME_SIZE: [f32; 2] = [480., 740.];
 const HOME_MIN_SIZE: [f32; 2] = [420., 320.];
 const SESSION_SIZE: [f32; 2] = [1100., 760.];
 
@@ -82,25 +89,14 @@ fn config_path() -> PathBuf {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Anchor {
-    /// Keep the window center, so a centered window stays centered.
-    Center,
-    /// Keep the title bar where it is and grow or shrink downward.
-    Top,
-}
-
-/// Resizes the window around `anchor`, keeping it on the screen.
-fn resize_window(ctx: &egui::Context, size: [f32; 2], anchor: Anchor) {
+/// Resizes the window around its center, keeping it on the screen.
+fn resize_window(ctx: &egui::Context, size: [f32; 2]) {
     let size = Vec2::from(size);
     let position = ctx.input(|i| {
         let outer = i.viewport().outer_rect?;
         let inner = i.viewport().inner_rect?;
         let decorations = outer.size() - inner.size();
         let mut min = outer.center() - (size + decorations) * 0.5;
-        if anchor == Anchor::Top {
-            min.y = outer.min.y;
-        }
         if let Some(monitor) = i.viewport().monitor_size
             && outer.min.x >= 0.
             && outer.min.y >= 0.
@@ -172,8 +168,20 @@ struct App {
     help: bool,
     show_password: bool,
     password_open: bool,
-    /// Start-screen content height the window was last fitted to (0 = not fitted yet).
-    fitted_height: f32,
+    remember_password: bool,
+    /// Move the focus to the password field as soon as it is drawn.
+    focus_password: bool,
+    /// The current session was started by the remote computer.
+    listening: bool,
+    /// When the current screen appeared, for its entrance animation.
+    screen_since: Instant,
+    /// Outer position and inner size of the window at startup.
+    start_window: Option<(egui::Pos2, Vec2)>,
+    /// Set after a session, until the window is back to `start_window`.
+    restoring_since: Option<Instant>,
+    first_image_at: Option<Instant>,
+    /// Preferences changed and not written yet.
+    unsaved_since: Option<Instant>,
     error: Option<String>,
     notice: Option<String>,
     session: Option<Session>,
@@ -193,6 +201,7 @@ struct App {
     clipboard: Option<arboard::Clipboard>,
     last_clipboard: String,
     last_clipboard_check: Instant,
+    clipboard_sequence: Option<u32>,
     fps_at: Instant,
     fps_frames: u64,
     fps: f64,
@@ -215,8 +224,7 @@ impl App {
         style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, LINE);
         style.visuals.widgets.inactive.bg_fill = Color32::WHITE;
         style.visuals.widgets.inactive.weak_bg_fill = Color32::WHITE;
-        style.visuals.widgets.inactive.bg_stroke =
-            Stroke::new(1.0_f32, Color32::from_rgb(126, 145, 177));
+        style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, CONTROL_LINE);
         style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.5_f32, INK);
         style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.5_f32, ACCENT);
         style.visuals.widgets.hovered.fg_stroke = Stroke::new(1.5_f32, ACCENT);
@@ -231,12 +239,23 @@ impl App {
             &mut style.visuals.widgets.hovered,
             &mut style.visuals.widgets.active,
         ] {
-            v.corner_radius = CornerRadius::same(9);
+            v.corner_radius = CornerRadius::same(12);
+            v.expansion = 0.;
         }
+        style.visuals.window_corner_radius = CornerRadius::same(20);
+        style.visuals.menu_corner_radius = CornerRadius::same(16);
+        style.visuals.window_stroke = Stroke::new(1.0_f32, LINE);
+        style.visuals.window_shadow = shadow(50, 40, 12);
+        style.visuals.popup_shadow = shadow(40, 28, 8);
+        style.animation_time = if platform::animations_enabled() {
+            0.2
+        } else {
+            0.
+        };
         style.spacing.item_spacing = Vec2::new(10., 10.);
         style.spacing.button_padding = Vec2::new(12., 8.);
         style.spacing.interact_size = Vec2::new(36., 36.);
-        style.spacing.scroll = egui::style::ScrollStyle::solid();
+        style.spacing.scroll = egui::style::ScrollStyle::floating();
         style
             .text_styles
             .insert(egui::TextStyle::Body, egui::FontId::proportional(15.));
@@ -288,8 +307,10 @@ impl App {
                 .map(|host| Recent {
                     host: host.into(),
                     port: DEFAULT_PORT,
+                    secret: None,
                 })
                 .collect();
+            prefs.recent[0].secret = Some("esempio".into());
         }
         if let Some(port) = args.port {
             prefs.port = port;
@@ -325,7 +346,14 @@ impl App {
             help,
             show_password: false,
             password_open,
-            fitted_height: 0.,
+            remember_password: false,
+            focus_password: false,
+            listening: false,
+            screen_since: Instant::now(),
+            start_window: None,
+            restoring_since: None,
+            first_image_at: None,
+            unsaved_since: None,
             error: None,
             notice: None,
             session: None,
@@ -345,6 +373,7 @@ impl App {
             clipboard: arboard::Clipboard::new().ok(),
             last_clipboard: String::new(),
             last_clipboard_check: Instant::now(),
+            clipboard_sequence: None,
             fps_at: Instant::now(),
             fps_frames: 0,
             fps: 0.,
@@ -353,12 +382,46 @@ impl App {
             frames: 0,
             shot_requested: false,
         };
+        s.remember_password = s.has_saved_password();
         if auto {
             s.connect(&cc.egui_ctx, false);
         }
         s
     }
+    /// The recent computer matching the address in the form.
+    fn current_recent(&mut self) -> Option<&mut Recent> {
+        let port = self.port_text.parse().unwrap_or(self.prefs.port);
+        let (host, port) = rfb::parse_address(&self.host, port).ok()?;
+        self.prefs
+            .recent
+            .iter_mut()
+            .find(|r| r.host == host && r.port == port)
+    }
+    fn has_saved_password(&mut self) -> bool {
+        self.current_recent().is_some_and(|r| r.secret.is_some())
+    }
+    fn forget_password(&mut self) {
+        if let Some(recent) = self.current_recent()
+            && recent.secret.take().is_some()
+        {
+            self.save_preferences();
+        }
+    }
+    /// Writes the preferences once the user stops changing them, not on every frame of a drag.
+    fn save_later(&mut self) {
+        self.unsaved_since = Some(Instant::now());
+    }
+    fn flush_preferences(&mut self, ctx: &egui::Context) {
+        const DELAY: Duration = Duration::from_millis(400);
+        if let Some(since) = self.unsaved_since {
+            match DELAY.checked_sub(since.elapsed()) {
+                Some(left) if !left.is_zero() => ctx.request_repaint_after(left),
+                _ => self.save_preferences(),
+            }
+        }
+    }
     fn save_preferences(&mut self) {
+        self.unsaved_since = None;
         if let Ok(port) = self.port_text.parse::<u16>()
             && port > 0
         {
@@ -417,10 +480,32 @@ impl App {
                 }
             }
         };
+        let mut password = self.password.clone();
+        // A computer that calls us is not identified: never answer it with a saved password.
+        if !listen
+            && self.remember_password
+            && password.is_empty()
+            && let Some(secret) = self.current_recent().and_then(|r| r.secret.clone())
+        {
+            match platform::unprotect(&secret, &host, port) {
+                Some(saved) => password = saved,
+                None => {
+                    self.forget_password();
+                    self.error = Some(
+                        "La password salvata non è leggibile da questo account Windows. Inseriscila di nuovo."
+                            .into(),
+                    );
+                    self.open_password(ctx);
+                    return;
+                }
+            }
+        }
+        self.listening = listen;
         self.prefs.port = p;
         self.prefs.listen_port = lp;
         self.save_preferences();
         self.texture = None;
+        self.first_image_at = None;
         self.cursor_texture = None;
         self.texture_size = [0; 2];
         self.remembered = false;
@@ -433,7 +518,7 @@ impl App {
             rfb::Options {
                 host,
                 port,
-                password: self.password.clone(),
+                password,
                 quality: self.prefs.quality,
                 shared: self.prefs.shared,
                 listen,
@@ -449,6 +534,7 @@ impl App {
             s.stop();
         }
         self.texture = None;
+        self.first_image_at = None;
         self.cursor_texture = None;
         self.remote_focus = false;
         self.password.clear();
@@ -457,8 +543,63 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
         }
         ctx.send_viewport_cmd(egui::ViewportCommand::Title("Deskora".into()));
-        self.fitted_height = 0.;
-        resize_window(ctx, HOME_SIZE, Anchor::Center);
+        self.screen_since = Instant::now();
+        // Only a session that really started has enlarged the window.
+        if self.remembered {
+            self.remembered = false;
+            self.restoring_since = Some(Instant::now());
+            ctx.request_repaint();
+        }
+    }
+    /// Empties the form, as when the application starts.
+    fn reset_home(&mut self) {
+        self.host.clear();
+        self.password_open = false;
+        self.show_password = false;
+        self.remember_password = false;
+        self.options = false;
+        self.error = None;
+    }
+    /// Brings the window back to its startup size and position. Leaving full screen takes
+    /// Windows a few frames and then restores the old size, so check until it is really done.
+    fn restore_window(&mut self, ctx: &egui::Context) {
+        let Some(since) = self.restoring_since else {
+            return;
+        };
+        let (outer, inner, fullscreen, maximized) = ctx.input(|i| {
+            let v = i.viewport();
+            (
+                v.outer_rect,
+                v.inner_rect,
+                v.fullscreen == Some(true),
+                v.maximized == Some(true),
+            )
+        });
+        let (position, size) = match self.start_window {
+            Some((position, size)) => (Some(position), size),
+            None => (None, Vec2::from(HOME_SIZE)),
+        };
+        let resized = inner.is_some_and(|r| (r.size() - size).abs().max_elem() < 1.5);
+        let moved = position.is_none_or(|p| outer.is_some_and(|r| (r.min - p).length() < 1.5));
+        if (resized && moved && !fullscreen && !maximized)
+            || since.elapsed() > Duration::from_secs(2)
+        {
+            self.restoring_since = None;
+            return;
+        }
+        // Keep the content hidden until the window is ready, then play the entrance.
+        self.screen_since = Instant::now();
+        if fullscreen {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        } else if maximized {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+        } else {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+            if let Some(position) = position {
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(position));
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(16));
     }
     fn release_input(&mut self) {
         self.wheel.reset();
@@ -490,28 +631,50 @@ impl App {
             )
         };
         if failed {
+            let rejected = status.starts_with("Accesso rifiutato.") && !self.listening;
             self.error = Some(status);
             self.disconnect(ctx);
+            if rejected {
+                // Also reached with a saved password that is no longer valid: let the user fix it.
+                self.open_password(ctx);
+            }
             return;
         }
         if connected && !self.remembered {
             self.remembered = true;
-            self.password.clear();
-            if let Ok((host, port)) = rfb::parse_address(&self.host, self.prefs.port) {
+            let password = std::mem::take(&mut self.password);
+            self.show_password = false;
+            if !self.listening
+                && let Ok((host, port)) = rfb::parse_address(&self.host, self.prefs.port)
+            {
+                // Saved only now, after the server accepted it.
+                let secret = if !self.remember_password {
+                    None
+                } else if password.is_empty() {
+                    self.current_recent().and_then(|r| r.secret.clone())
+                } else {
+                    let secret = platform::protect(&password, &host, port);
+                    if secret.is_none() {
+                        self.notice =
+                            Some("Password non salvata: Windows non è riuscito a cifrarla.".into());
+                    }
+                    secret
+                };
                 self.prefs
                     .recent
                     .retain(|r| r.host != host || r.port != port);
-                self.prefs.recent.insert(0, Recent { host, port });
+                self.prefs.recent.insert(0, Recent { host, port, secret });
                 self.prefs.recent.truncate(5);
                 self.save_preferences();
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!("{name} — Deskora")));
+            self.restoring_since = None;
             let size = if self.args.screenshot.is_some() {
                 self.args.screenshot_size.unwrap_or(SESSION_SIZE)
             } else {
                 SESSION_SIZE
             };
-            resize_window(ctx, size, Anchor::Center);
+            resize_window(ctx, size);
             if self.args.options {
                 egui::Popup::open_id(ctx, egui::Id::new(session_options::POPUP_ID));
             }
@@ -525,6 +688,7 @@ impl App {
                 ));
                 self.texture_size = [w, h];
             }
+            self.first_image_at.get_or_insert_with(Instant::now);
             if let Some(t) = &mut self.texture {
                 for p in patches {
                     t.set_partial([p.x, p.y], p.into_image(), egui::TextureOptions::LINEAR);
@@ -561,7 +725,10 @@ impl App {
             && self.last_clipboard_check.elapsed() > Duration::from_millis(500)
         {
             self.last_clipboard_check = Instant::now();
-            if let Some(c) = &mut self.clipboard
+            // Reading the clipboard can wait for another program: do it only after a change.
+            let sequence = platform::clipboard_sequence();
+            if (sequence.is_none() || sequence != self.clipboard_sequence)
+                && let Some(c) = &mut self.clipboard
                 && let Ok(value) = c.get_text()
                 && value != self.last_clipboard
                 && value.len() <= 1_048_576
@@ -571,6 +738,7 @@ impl App {
                     s.send(rfb::cut_text(&value));
                 }
             }
+            self.clipboard_sequence = sequence;
         }
         if bell > self.bell {
             self.bell = bell;
@@ -683,9 +851,9 @@ impl App {
                 .frame(
                     egui::Frame::new()
                         .fill(Color32::WHITE)
-                        .stroke(Stroke::new(1.0_f32, LINE))
-                        .corner_radius(16)
-                        .inner_margin(24),
+                        .corner_radius(24)
+                        .shadow(shadow(60, 48, 16))
+                        .inner_margin(26),
                 )
                 .show(ctx, |ui| {
                     ui.set_width(344.);
@@ -719,10 +887,7 @@ impl App {
                         ui.label("Ctrl+Alt+Maiusc+F: attiva o chiude lo schermo intero.");
                     });
                     ui.add_space(8.);
-                    if ui
-                        .add_sized([ui.available_width(), 40.], egui::Button::new("Chiudi"))
-                        .clicked()
-                    {
+                    if primary(ui, "Ho capito", ui.available_width()).clicked() {
                         ui.close();
                     }
                 });
@@ -736,13 +901,13 @@ impl App {
                 .show(ctx, |ui| {
                     egui::Frame::new()
                         .fill(Color32::WHITE)
-                        .stroke(Stroke::new(1.0_f32, LINE))
-                        .corner_radius(8)
-                        .inner_margin(12)
+                        .corner_radius(16)
+                        .shadow(shadow(60, 32, 10))
+                        .inner_margin(14)
                         .show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(notice);
-                                if ui.small_button("Chiudi").clicked() {
+                                if quiet_button(ui, "Chiudi", ACCENT).clicked() {
                                     self.notice = None;
                                 }
                             });
@@ -781,7 +946,11 @@ impl App {
             }
         }
         let ready = self.args.connect.is_none() || self.texture.is_some() || self.error.is_some();
-        if self.frames >= 120 && ready && !self.shot_requested {
+        let visible = ctx.input(|i| {
+            i.viewport().minimized != Some(true)
+                && i.viewport().inner_rect.is_none_or(|r| r.is_positive())
+        });
+        if self.frames >= 120 && ready && visible && !self.shot_requested {
             self.shot_requested = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
         }
@@ -791,7 +960,16 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.frames += 1;
+        if self.start_window.is_none() {
+            self.start_window = ctx.input(|i| {
+                Some((
+                    i.viewport().outer_rect?.min,
+                    i.viewport().inner_rect?.size(),
+                ))
+            });
+        }
         self.pump(ctx);
+        self.restore_window(ctx);
         if ctx.input_mut(|i| {
             i.consume_key(
                 egui::Modifiers::CTRL | egui::Modifiers::ALT | egui::Modifiers::SHIFT,
@@ -811,6 +989,7 @@ impl eframe::App for App {
             self.home(ctx);
         }
         self.dialogs(ctx);
+        self.flush_preferences(ctx);
         self.screenshot(ctx);
         if self.session.is_some() {
             ctx.request_repaint_after(Duration::from_millis(250));
@@ -823,142 +1002,6 @@ impl eframe::App for App {
         }
         self.save_preferences();
     }
-}
-fn primary(ui: &mut egui::Ui, label: &str, width: f32) -> egui::Response {
-    let response = ui.add_sized(
-        [width, 50.],
-        egui::Button::new(emphasis(label, 16.).color(Color32::WHITE))
-            .fill(ACCENT)
-            .stroke(Stroke::NONE)
-            .corner_radius(10),
-    );
-    if response.hovered() || response.is_pointer_button_down_on() {
-        ui.painter().rect_filled(
-            response.rect,
-            10.,
-            Color32::from_white_alpha(if response.is_pointer_button_down_on() {
-                25
-            } else {
-                13
-            }),
-        );
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            response.rect.expand(3.),
-            13.,
-            Stroke::new(2.0_f32, ACCENT),
-            egui::StrokeKind::Outside,
-        );
-    }
-    let color = if response.enabled() {
-        Color32::WHITE
-    } else {
-        Color32::from_white_alpha(100)
-    };
-    let center = response.rect.right_center() - Vec2::new(24., 0.);
-    ui.painter().arrow(
-        center - Vec2::new(7., 0.),
-        Vec2::new(14., 0.),
-        Stroke::new(1.6_f32, color),
-    );
-    response
-}
-fn emphasis_family() -> egui::FontFamily {
-    egui::FontFamily::Name("emphasis".into())
-}
-fn setting_checkbox(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
-    ui.scope(|ui| {
-        let widgets = &mut ui.visuals_mut().widgets;
-        for state in [
-            &mut widgets.inactive,
-            &mut widgets.hovered,
-            &mut widgets.active,
-        ] {
-            state.corner_radius = CornerRadius::same(3);
-        }
-        ui.checkbox(value, label)
-    })
-    .inner
-}
-fn emphasis(text: &str, size: f32) -> RichText {
-    RichText::new(text)
-        .family(emphasis_family())
-        .size(size)
-        .color(INK)
-}
-fn visibility_button(ui: &mut egui::Ui, visible: bool) -> egui::Response {
-    let label = if visible {
-        "Nascondi password"
-    } else {
-        "Mostra password"
-    };
-    let response = ui.add_sized([38., 48.], egui::Button::new("").frame(false));
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(), label)
-    });
-    let c = response.rect.center();
-    let color = if response.hovered() || response.has_focus() {
-        ACCENT
-    } else {
-        MUTED
-    };
-    let points = vec![
-        c + Vec2::new(-10., 0.),
-        c + Vec2::new(-5., -5.),
-        c + Vec2::new(0., -6.),
-        c + Vec2::new(5., -5.),
-        c + Vec2::new(10., 0.),
-        c + Vec2::new(5., 5.),
-        c + Vec2::new(0., 6.),
-        c + Vec2::new(-5., 5.),
-    ];
-    ui.painter().add(egui::Shape::closed_line(
-        points,
-        Stroke::new(1.5_f32, color),
-    ));
-    ui.painter()
-        .circle_stroke(c, 2.5, Stroke::new(1.5_f32, color));
-    if visible {
-        ui.painter().line_segment(
-            [c + Vec2::new(-9., 9.), c + Vec2::new(9., -9.)],
-            Stroke::new(1.5_f32, color),
-        );
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            response.rect.shrink(1.),
-            8.,
-            Stroke::new(2.0_f32, ACCENT),
-            egui::StrokeKind::Inside,
-        );
-    }
-    response.on_hover_text(label)
-}
-fn monitor_icon(ui: &mut egui::Ui, size: f32, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
-    let screen = egui::Rect::from_min_size(
-        rect.min + Vec2::new(1., 2.),
-        Vec2::new(size - 2., size * 0.65),
-    );
-    ui.painter().rect_stroke(
-        screen,
-        3.,
-        Stroke::new(1.7_f32, color),
-        egui::StrokeKind::Inside,
-    );
-    let c = screen.center_bottom();
-    ui.painter().line_segment(
-        [c, c + Vec2::new(0., size * 0.15)],
-        Stroke::new(1.7_f32, color),
-    );
-    ui.painter().line_segment(
-        [
-            c + Vec2::new(-size * 0.2, size * 0.15),
-            c + Vec2::new(size * 0.2, size * 0.15),
-        ],
-        Stroke::new(1.7_f32, color),
-    );
 }
 fn keysym(k: egui::Key, m: egui::Modifiers) -> Option<u32> {
     use egui::Key::*;

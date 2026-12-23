@@ -62,7 +62,7 @@ impl App {
             .frame(
                 egui::Frame::new()
                     .fill(Color32::WHITE)
-                    .inner_margin(egui::Margin::symmetric(12, 5)),
+                    .inner_margin(egui::Margin::symmetric(12, 6)),
             )
             .show(ctx, |ui| {
                 let wide = ui.available_width() >= 900.;
@@ -78,6 +78,17 @@ impl App {
                 ui.spacing_mut().item_spacing = Vec2::new(8., 4.);
                 ui.spacing_mut().interact_size.y = 32.;
                 ui.spacing_mut().button_padding = Vec2::new(10., 6.);
+                let widgets = &mut ui.visuals_mut().widgets;
+                widgets.inactive.weak_bg_fill = BG;
+                for state in [
+                    &mut widgets.inactive,
+                    &mut widgets.hovered,
+                    &mut widgets.active,
+                    &mut widgets.open,
+                ] {
+                    state.bg_stroke = Stroke::NONE;
+                    state.corner_radius = CornerRadius::same(12);
+                }
                 ui.horizontal(|ui| {
                     ui.allocate_ui_with_layout(
                         Vec2::new(left_width, 32.),
@@ -116,11 +127,8 @@ impl App {
                                 ctx,
                                 egui::Id::new(crate::session_options::POPUP_ID),
                             );
-                            let options_button = ui.add(
-                                egui::Button::new("Opzioni    ")
-                                    .selected(options_open)
-                                    .fill(if options_open { SOFT } else { BG }),
-                            );
+                            let options_button =
+                                ui.add(egui::Button::new("Opzioni    ").selected(options_open));
                             dropdown_mark(ui, &options_button);
                             self.session_options(
                                 ctx,
@@ -145,11 +153,7 @@ impl App {
                                 "⛶"
                             };
                             let full = ui
-                                .add(
-                                    egui::Button::new(fullscreen)
-                                        .fill(BG)
-                                        .min_size(Vec2::splat(32.)),
-                                )
+                                .add(egui::Button::new(fullscreen).min_size(Vec2::splat(32.)))
                                 .on_hover_text("Schermo intero · Ctrl+Alt+Maiusc+F");
                             full.widget_info(|| {
                                 egui::WidgetInfo::labeled(
@@ -170,7 +174,7 @@ impl App {
                                         RichText::new(if wide { "Disconnetti" } else { "×" })
                                             .color(Color32::from_rgb(166, 54, 43)),
                                     )
-                                    .fill(BG)
+                                    .fill(Color32::from_rgb(253, 240, 237))
                                     .min_size(Vec2::splat(32.)),
                                 )
                                 .on_hover_text("Disconnetti");
@@ -183,6 +187,7 @@ impl App {
                             });
                             if disconnect.clicked() {
                                 self.disconnect(ctx);
+                                self.reset_home();
                             }
                         },
                     );
@@ -190,7 +195,6 @@ impl App {
                         if ui
                             .add(
                                 egui::Button::new(if wide { "Aiuto" } else { "?" })
-                                    .fill(BG)
                                     .min_size(Vec2::splat(32.)),
                             )
                             .on_hover_text("Aiuto")
@@ -201,9 +205,9 @@ impl App {
                         ui.horizontal(|ui| {
                             let (dot, _) =
                                 ui.allocate_exact_size(Vec2::splat(8.), egui::Sense::hover());
-                            ui.painter().circle_filled(dot.center(), 3., ACCENT);
+                            ui.painter().circle_filled(dot.center(), 4., OK);
                             if show_status_text {
-                                ui.label(RichText::new("Connesso").size(13.).color(ACCENT));
+                                ui.label(RichText::new("Connesso").size(13.).color(OK));
                             }
                         })
                         .response
@@ -233,6 +237,16 @@ impl App {
                     });
                     return;
                 };
+                // The first image fades in over the dark background.
+                let time = ui.style().animation_time * 1.5;
+                let shown = self
+                    .first_image_at
+                    .map_or(1., |at| at.elapsed().as_secs_f32() / time.max(0.001))
+                    .min(1.);
+                if shown < 1. {
+                    ctx.request_repaint();
+                }
+                let tint = Color32::WHITE.gamma_multiply(shown);
                 let native = Vec2::new(w as f32, h as f32);
                 let available = ui.available_rect_before_wrap();
                 let desired = self.display_mode.size(native, available.size());
@@ -250,7 +264,7 @@ impl App {
                                 texture,
                                 rect,
                                 egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                                Color32::WHITE,
+                                tint,
                             );
                             ui.interact(
                                 rect,
@@ -265,7 +279,7 @@ impl App {
                         texture,
                         rect,
                         egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                        Color32::WHITE,
+                        tint,
                     );
                     ui.interact(
                         rect,

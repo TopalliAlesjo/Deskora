@@ -16,8 +16,8 @@ Deskora implementa il protocollo RFB/VNC e funziona senza altri viewer installat
 - **Più spazio al desktop remoto.** Una sola barra durante la sessione, schermo intero e tre modalità di visualizzazione: **Riempi**, **Adatta** e **100%**.
 - **Una rotella che puoi regolare.** Velocità modificabile durante la sessione e **Preset Mac** dedicato a compensare lo scorrimento troppo lento con Condivisione schermo.
 - **Qualità adattabile alla connessione.** Scegli tra **Nitida**, **Bilanciata** e **Fluida** in base alle tue esigenze. Le codifiche effettivamente usate dipendono dal server.
-- **Recenti a un clic.** Le ultime cinque connessioni sono in un elenco con indirizzo e porta. Un clic seleziona il computer e apre, sotto l'indirizzo, la tendina della password.
-- **Preferenze locali, password non salvate.** Ritrovi configurazione e indirizzi sul tuo computer; la password VNC non viene scritta nelle preferenze.
+- **Recenti a un clic.** Le ultime cinque connessioni sono in un elenco con indirizzo e porta. Un clic ti collega subito se la password è salvata, altrimenti apre la tendina per inserirla.
+- **Password ricordate solo se vuoi, e cifrate.** Attiva **Ricorda password** per salvarla dopo un accesso riuscito. La cifra Windows (DPAPI) per il tuo account: nel file delle preferenze non compare mai in chiaro. Le volte successive ti colleghi senza reinserirla. Per dimenticarla, premi il lucchetto accanto al computer.
 - **Controlli utili nella sessione.** Mouse, trascinamento, tastiera Unicode, scorrimento verticale e orizzontale, appunti di testo, sola visione, aggiornamento manuale e Ctrl+Alt+Canc.
 - **Aggiornamenti gestiti in background.** La decodifica dello schermo avviene su un thread separato; gli aggiornamenti in attesa vengono accorpati per limitare il lavoro ridondante.
 - **Anche connessioni inverse.** La modalità in ascolto riceve una connessione avviata da un server VNC compatibile.
@@ -44,7 +44,7 @@ La porta iniziale è **5900**, modificabile in **Opzioni**. Puoi usare anche `co
 
 **Ctrl+Alt+Maiusc+F** attiva o chiude lo schermo intero. La barra della sessione raccoglie visualizzazione e opzioni.
 
-Gli indirizzi recenti compaiono dopo una connessione riuscita. Preferenze e cronologia si trovano in `%APPDATA%\Deskora\preferences.json`, così la cartella del programma e il desktop restano puliti. Per la modalità portabile crea un `preferences.json` (anche vuoto) accanto a `Deskora.exe`: se è presente, Deskora usa quello.
+Gli indirizzi recenti compaiono dopo una connessione riuscita. Preferenze e cronologia si trovano in `%APPDATA%\Deskora\preferences.json`, così la cartella del programma e il desktop restano puliti. Per la modalità portabile crea un `preferences.json` (anche vuoto) accanto a `Deskora.exe`: se è presente, Deskora usa quello. Le password salvate valgono solo per l’account Windows e il PC su cui sono state salvate: spostando la cartella altrove vanno inserite di nuovo. La cifratura non protegge da programmi eseguiti con il tuo stesso account.
 
 **Opzioni → Connessione in ascolto** riceve sessioni avviate dal server remoto; porta iniziale **5500**.
 
@@ -121,6 +121,8 @@ Per generare schermate senza caricare la cronologia personale:
 - `src/session_options.rs`: opzioni della sessione.
 - `src/rfb.rs`: protocollo e connessione VNC.
 - `src/input.rs`: tastiera e mouse.
+- `src/widgets.rs`: controlli animati e icone.
+- `src/platform.rs`: cifratura delle password e servizi di Windows.
 - `assets/`: logo, icona e risorse Windows.
 - `installer/deskora.iss`: installer Windows (Inno Setup).
 - `examples/`: fixture locale e profilazione opzionale.

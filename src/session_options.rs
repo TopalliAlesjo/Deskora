@@ -31,8 +31,8 @@ pub(super) fn settings_popover<R>(
         .frame(
             egui::Frame::new()
                 .fill(Color32::WHITE)
-                .stroke(Stroke::new(1.0_f32, LINE))
-                .corner_radius(14)
+                .corner_radius(20)
+                .shadow(shadow(55, 36, 12))
                 .inner_margin(18),
         )
         .show(|ui| {
@@ -41,9 +41,9 @@ pub(super) fn settings_popover<R>(
             ui.spacing_mut().item_spacing = Vec2::new(8., 10.);
             ui.spacing_mut().interact_size.y = 34.;
             ui.spacing_mut().slider_width = 214.;
-            ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+            ui.spacing_mut().scroll = egui::style::ScrollStyle::thin();
             let control_visuals = ui.visuals().widgets.clone();
-            ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_rgb(130, 149, 139);
+            ui.visuals_mut().widgets.inactive.bg_fill = CONTROL_LINE;
             ui.visuals_mut().widgets.hovered.bg_fill = ACCENT;
             ui.visuals_mut().widgets.active.bg_fill = ACCENT;
             egui::ScrollArea::vertical()
@@ -88,7 +88,7 @@ impl App {
             self.wheel.reset();
         }
         if before != after {
-            self.save_preferences();
+            self.save_later();
         }
         if let Some(shown) = shown
             && let Some(session) = &self.session
@@ -125,8 +125,7 @@ fn options_content(
     ui.horizontal(|ui| {
         ui.label(emphasis("Opzioni", 20.));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add_sized([30., 30.], egui::Button::new("×").fill(BG))
+            if quiet_button(ui, "×", MUTED)
                 .on_hover_text("Chiudi opzioni · Esc")
                 .clicked()
             {
@@ -135,42 +134,11 @@ fn options_content(
         });
     });
     ui.separator();
-    setting_checkbox(ui, &mut prefs.view_only, "Sola visione")
+    toggle(ui, &mut prefs.view_only, "Sola visione")
         .on_hover_text("Disattiva il controllo di mouse e tastiera");
     ui.add_space(2.);
     ui.label(emphasis("Qualità immagine", 14.));
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.;
-        let width = (ui.available_width() - 12.) / 3.;
-        for quality in [Quality::Sharp, Quality::Balanced, Quality::Fluid] {
-            let selected = prefs.quality == quality;
-            let label = quality.label();
-            if ui
-                .add_sized(
-                    [width, 36.],
-                    egui::Button::new(emphasis(label, 13.).color(if selected {
-                        Color32::WHITE
-                    } else {
-                        INK
-                    }))
-                    .selected(selected)
-                    .fill(if selected { ACCENT } else { BG })
-                    .stroke(Stroke::new(
-                        1.0_f32,
-                        if selected {
-                            ACCENT
-                        } else {
-                            Color32::from_rgb(130, 149, 139)
-                        },
-                    ))
-                    .corner_radius(7),
-                )
-                .clicked()
-            {
-                prefs.quality = quality;
-            }
-        }
-    });
+    quality_selector(ui, &mut prefs.quality);
     ui.label(
         RichText::new(match prefs.quality {
             Quality::Sharp => "Tutti i dettagli.",
@@ -213,16 +181,13 @@ fn options_content(
         });
     });
     let mac = (prefs.wheel_speed - 20.).abs() < 0.01;
-    if ui
-        .add(
-            egui::Button::new(
-                RichText::new(if mac { "Mac attivo" } else { "Preset Mac" }).size(13.),
-            )
-            .fill(if mac { SOFT } else { BG })
-            .min_size(Vec2::new(112., 32.)),
-        )
-        .on_hover_text("Imposta 20× per Condivisione schermo")
-        .clicked()
+    if quiet_button(
+        ui,
+        if mac { "Mac attivo" } else { "Preset Mac" },
+        if mac { ACCENT } else { INK },
+    )
+    .on_hover_text("Imposta 20× per Condivisione schermo")
+    .clicked()
     {
         prefs.wheel_speed = 20.;
     }
