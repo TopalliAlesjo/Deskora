@@ -1,6 +1,6 @@
 //! Retains pressed keys until release, including when modifiers change first.
-use crate::{keysym, rfb};
-use eframe::egui::{Event, Key, Modifiers};
+use crate::rfb;
+use eframe::egui::{self, Event, Key, Modifiers};
 use std::collections::HashMap;
 
 /// Converts native line/point/page deltas into RFB wheel press/release pairs.
@@ -64,9 +64,14 @@ pub struct RemoteKeyboard {
     held: HashMap<Key, u32>,
     modifiers: [bool; 3],
     pending: Option<Key>,
+    /// Ctrl was pressed since the last V.
+    ctrl_used: bool,
+    /// The current press of V already arrived as a paste.
+    pasted: bool,
 }
 impl RemoteKeyboard {
     fn sync(&mut self, m: Modifiers, out: &mut Vec<Vec<u8>>) {
+        self.ctrl_used |= m.ctrl;
         for (i, down) in [m.shift, m.ctrl, m.alt].into_iter().enumerate() {
             if down != self.modifiers[i] {
                 out.push(rfb::key([0xffe1, 0xffe3, 0xffe9][i], down));
@@ -102,11 +107,22 @@ impl RemoteKeyboard {
                 } => {
                     self.sync(*modifiers, &mut out);
                     if !pressed {
-                        if let Some(symbol) = self.held.remove(key) {
+                        let held = self.held.remove(key);
+                        if let Some(symbol) = held {
                             out.push(rfb::key(symbol, false));
                         }
-                        if self.pending == Some(*key) {
+                        let pending = self.pending == Some(*key);
+                        if pending {
                             self.pending = None;
+                        }
+                        if *key == Key::V {
+                            // Ctrl+V without local text (an image, for example) produces no
+                            // event when pressed: the remote computer may still have to paste.
+                            if held.is_none() && !pending && self.ctrl_used && !self.pasted {
+                                self.shortcut(b'v' as u32, &mut out);
+                            }
+                            self.pasted = false;
+                            self.ctrl_used = modifiers.ctrl;
                         }
                     } else if let Some(symbol) = self.held.get(key) {
                         if keysym(*key, *modifiers).is_some() {
@@ -143,6 +159,7 @@ impl RemoteKeyboard {
                 Event::Copy => self.shortcut(b'c' as u32, &mut out),
                 Event::Cut => self.shortcut(b'x' as u32, &mut out),
                 Event::Paste(value) => {
+                    self.pasted = true;
                     if clipboard {
                         out.push(rfb::cut_text(value));
                     }
@@ -163,6 +180,8 @@ impl RemoteKeyboard {
             }
         }
         self.pending = None;
+        self.pasted = false;
+        self.ctrl_used = false;
         out
     }
 }
@@ -173,3 +192,71 @@ fn unicode(c: char) -> u32 {
         0x01000000 | c as u32
     }
 }
+
+fn keysym(k: egui::Key, m: egui::Modifiers) -> Option<u32> {
+    use egui::Key::*;
+    Some(match k {
+        ArrowLeft => 0xff51,
+        ArrowUp => 0xff52,
+        ArrowRight => 0xff53,
+        ArrowDown => 0xff54,
+        Escape => 0xff1b,
+        Tab => 0xff09,
+        Backspace => 0xff08,
+        Enter => 0xff0d,
+        Insert => 0xff63,
+        Delete => 0xffff,
+        Home => 0xff50,
+        End => 0xff57,
+        PageUp => 0xff55,
+        PageDown => 0xff56,
+        F1 => 0xffbe,
+        F2 => 0xffbf,
+        F3 => 0xffc0,
+        F4 => 0xffc1,
+        F5 => 0xffc2,
+        F6 => 0xffc3,
+        F7 => 0xffc4,
+        F8 => 0xffc5,
+        F9 => 0xffc6,
+        F10 => 0xffc7,
+        F11 => 0xffc8,
+        F12 => 0xffc9,
+        _ => {
+            if m.ctrl || m.alt || m.command {
+                // No text event follows a shortcut: letters, digits and signs go as they are.
+                let sign = match k {
+                    Space => ' ',
+                    Comma => ',',
+                    Period => '.',
+                    Minus => '-',
+                    Plus => '+',
+                    Equals => '=',
+                    Colon => ':',
+                    Semicolon => ';',
+                    Slash => '/',
+                    Backslash => '\\',
+                    Pipe => '|',
+                    Questionmark => '?',
+                    Exclamationmark => '!',
+                    OpenBracket => '[',
+                    CloseBracket => ']',
+                    OpenCurlyBracket => '{',
+                    CloseCurlyBracket => '}',
+                    Backtick => '`',
+                    Quote => '\'',
+                    _ => match k.name().as_bytes() {
+                        [letter] => letter.to_ascii_lowercase() as char,
+                        _ => return None,
+                    },
+                };
+                sign as u32
+            } else {
+                return None;
+            }
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,5 +1,6 @@
 //! Shared look: animated controls, cards and icons.
-use super::*;
+use crate::{rfb::Quality, theme::*};
+use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
 use egui::emath::easing::cubic_out;
 
 pub(super) const CONTROL_LINE: Color32 = Color32::from_rgb(190, 203, 226);

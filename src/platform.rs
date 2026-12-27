@@ -95,6 +95,57 @@ pub fn clipboard_sequence() -> Option<u32> {
     None
 }
 
+/// Password managers mark what they copy, to keep it out of histories and of other computers.
+pub fn clipboard_is_private() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::DataExchange::{
+            IsClipboardFormatAvailable, RegisterClipboardFormatW,
+        };
+        [
+            "ExcludeClipboardContentFromMonitorProcessing",
+            "CanIncludeInClipboardHistory",
+            "Clipboard Viewer Ignore",
+        ]
+        .iter()
+        .any(|name| {
+            let name = wide(name);
+            // SAFETY: `name` ends with a zero and outlives the call.
+            unsafe {
+                let format = RegisterClipboardFormatW(name.as_ptr());
+                format != 0 && IsClipboardFormatAvailable(format) != 0
+            }
+        })
+    }
+    #[cfg(not(windows))]
+    false
+}
+
+/// A message box that works even when the interface has failed.
+pub fn show_error(message: &str) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+        let (message, title) = (wide(message), wide("Deskora"));
+        // SAFETY: both texts end with a zero and outlive the call; no owner window is needed.
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                message.as_ptr(),
+                title.as_ptr(),
+                MB_OK | MB_ICONERROR,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    eprintln!("{message}");
+}
+
+#[cfg(windows)]
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain([0]).collect()
+}
+
 /// False when the user turned off "Animation effects" in Windows.
 pub fn animations_enabled() -> bool {
     #[cfg(windows)]

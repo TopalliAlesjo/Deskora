@@ -22,7 +22,6 @@ License texts are bundled in licenses/. Shared upstream texts and their pinned s
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT |
 | bytemuck_derive | 1.12.1 | Zlib OR Apache-2.0 OR MIT |
 | byteorder-lite | 0.1.0 | Unlicense OR MIT |
-| cc | 1.2.30 | MIT OR Apache-2.0 |
 | cfg_aliases | 0.2.2 | MIT |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
 | cipher | 0.4.4 | MIT OR Apache-2.0 |
@@ -40,16 +39,14 @@ License texts are bundled in licenses/. Shared upstream texts and their pinned s
 | egui_glow | 0.33.3 | MIT OR Apache-2.0 |
 | egui-winit | 0.33.3 | MIT OR Apache-2.0 |
 | emath | 0.33.3 | MIT OR Apache-2.0 |
-| embed-resource | 2.5.2 | MIT |
 | epaint | 0.33.3 | MIT OR Apache-2.0 |
 | epaint_default_fonts | 0.33.3 | (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0 |
-| equivalent | 1.0.2 | Apache-2.0 OR MIT |
 | error-code | 3.4.0 | BSL-1.0 |
 | fax | 0.2.7 | MIT |
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 |
 | flate2 | 1.1.11 | MIT OR Apache-2.0 |
 | foldhash | 0.1.5 | Zlib |
-| form_urlencoded | 1.2.2 | MIT OR Apache-2.0 |
+| form_urlencoded | 1.2.3 | MIT OR Apache-2.0 |
 | generic-array | 0.14.7 | MIT |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
 | gl_generator | 0.14.0 | Apache-2.0 |
@@ -70,13 +67,9 @@ License texts are bundled in licenses/. Shared upstream texts and their pinned s
 | idna | 1.1.0 | MIT OR Apache-2.0 |
 | idna_adapter | 1.2.2 | Apache-2.0 OR MIT |
 | image | 0.25.10 | MIT OR Apache-2.0 |
-| indexmap | 2.10.0 | Apache-2.0 OR MIT |
 | inout | 0.1.4 | MIT OR Apache-2.0 |
 | itoa | 1.0.18 | MIT OR Apache-2.0 |
-| jobserver | 0.1.33 | MIT OR Apache-2.0 |
-| jpeg-decoder | 0.3.2 | MIT OR Apache-2.0 |
 | khronos_api | 3.1.0 | Apache-2.0 |
-| libc | 0.2.174 | MIT OR Apache-2.0 |
 | libloading | 0.8.9 | ISC |
 | litemap | 0.8.3 | Unicode-3.0 |
 | litrs | 1.0.1 | MIT OR Apache-2.0 |
@@ -103,15 +96,11 @@ License texts are bundled in licenses/. Shared upstream texts and their pinned s
 | quick-error | 2.0.1 | MIT/Apache-2.0 |
 | quote | 1.0.47 | MIT OR Apache-2.0 |
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib |
-| rustc_version | 0.4.1 | MIT OR Apache-2.0 |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 |
-| semver | 1.0.26 | MIT OR Apache-2.0 |
 | serde | 1.0.229 | MIT OR Apache-2.0 |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 |
-| serde_spanned | 0.6.9 | MIT OR Apache-2.0 |
-| shlex | 1.3.0 | MIT OR Apache-2.0 |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | simd-adler32 | 0.3.10 | MIT |
 | smallvec | 1.16.5 | MIT OR Apache-2.0 |
 | smol_str | 0.2.2 | MIT OR Apache-2.0 |
@@ -122,10 +111,6 @@ License texts are bundled in licenses/. Shared upstream texts and their pinned s
 | synstructure | 0.14.0 | MIT |
 | tiff | 0.11.3 | MIT |
 | tinystr | 0.8.5 | Unicode-3.0 |
-| toml | 0.8.23 | MIT OR Apache-2.0 |
-| toml_datetime | 0.6.11 | MIT OR Apache-2.0 |
-| toml_edit | 0.22.27 | MIT OR Apache-2.0 |
-| toml_write | 0.1.2 | MIT OR Apache-2.0 |
 | tracing | 0.1.44 | MIT |
 | tracing-attributes | 0.1.31 | MIT |
 | tracing-core | 0.1.36 | MIT |
@@ -133,17 +118,14 @@ License texts are bundled in licenses/. Shared upstream texts and their pinned s
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
-| url | 2.5.8 | MIT OR Apache-2.0 |
+| url | 2.5.9 | MIT OR Apache-2.0 |
 | utf_types | 1.0.0 | Apache-2.0 OR MIT |
 | utf8_iter | 1.1.0 | Apache-2.0 OR MIT |
 | version_check | 0.9.5 | MIT/Apache-2.0 |
-| vswhom | 0.1.0 | MIT |
-| vswhom-sys | 0.1.3 | MIT |
 | web-time | 1.1.0 | MIT OR Apache-2.0 |
 | webbrowser | 1.2.6 | MIT OR Apache-2.0 |
 | weezl | 0.1.12 | MIT OR Apache-2.0 |
 | windows | 0.61.3 | MIT OR Apache-2.0 |
-| windows_x86_64_msvc | 0.48.5 | MIT OR Apache-2.0 |
 | windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 |
 | windows-collections | 0.2.0 | MIT OR Apache-2.0 |
 | windows-core | 0.61.2 | MIT OR Apache-2.0 |
@@ -155,15 +137,11 @@ License texts are bundled in licenses/. Shared upstream texts and their pinned s
 | windows-numerics | 0.2.0 | MIT OR Apache-2.0 |
 | windows-result | 0.3.4 | MIT OR Apache-2.0 |
 | windows-strings | 0.4.2 | MIT OR Apache-2.0 |
-| windows-sys | 0.48.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.52.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
-| windows-targets | 0.48.5 | MIT OR Apache-2.0 |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 |
 | windows-threading | 0.1.0 | MIT OR Apache-2.0 |
 | winit | 0.30.13 | Apache-2.0 |
-| winnow | 0.7.12 | MIT |
-| winreg | 0.52.0 | MIT |
 | writeable | 0.6.4 | Unicode-3.0 |
 | xml-rs | 0.8.29 | MIT |
 | yoke | 0.8.4 | Unicode-3.0 |

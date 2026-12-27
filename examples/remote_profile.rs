@@ -1,6 +1,6 @@
 //! Passive, finite VNC profile. Password comes from stdin and is never written to disk.
-#[allow(dead_code)]
-#[path = "../src/rfb.rs"]
+#[allow(dead_code, unused_imports)]
+#[path = "../src/rfb/mod.rs"]
 mod rfb;
 use std::{
     io, thread,
@@ -23,6 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             listen: false,
             listen_port: 5500,
             clipboard: false,
+            max_side: 16_384,
         },
         eframe::egui::Context::default(),
     );
@@ -33,17 +34,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut timings = vec![];
     loop {
         let tick = Instant::now();
-        let (connected, failed, status, patches) = {
+        let (connected, failure, patches) = {
             let mut state = session.state.lock().unwrap();
             (
                 state.connected,
-                state.failed,
-                state.status.clone(),
+                state.failure.clone(),
                 state.patches.drain(..).collect::<Vec<_>>(),
             )
         };
-        if failed {
-            return Err(status.into());
+        if let Some(failure) = failure {
+            return Err(failure.message.into());
         }
         if connected && connected_at.is_none() {
             connected_at = Some(Instant::now());

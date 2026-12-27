@@ -42,7 +42,7 @@ jobs:
           $metadata = $metadataJson | ConvertFrom-Json
           $package = $metadata.packages | Where-Object name -eq 'deskora' | Select-Object -First 1
           if (!$package -or $env:GITHUB_REF_NAME -cne "v$($package.version)") {
-            throw 'The tag must match Cargo.toml, for example v0.1.0 for version 0.1.0.'
+            throw 'The tag must match Cargo.toml, for example v0.3.0 for version 0.3.0.'
           }
 
       - name: Check formatting
@@ -52,7 +52,7 @@ jobs:
         run: cargo test --locked
 
       - name: Check Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
       - name: Install Inno Setup
         run: |
